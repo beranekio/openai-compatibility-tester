@@ -20,7 +20,7 @@ The process exits `0` when all selected suites pass, `1` when any suite fails co
 cmd/openai-compatibility-tester/   CLI entrypoint
 internal/
   config/                          Env/flag parsing, suite selection, validation
-  runner/                          SDK client setup, suite orchestration, reporting
+  runner/                          SDK client setup, suite orchestration, reporting (text summary, JSON/CSV reports)
   suites/                          One file per suite; shared helpers (stream, output, errors)
   mockserver/                      In-process OpenAI-compatible HTTP server for tests
 ```
@@ -85,7 +85,7 @@ Prefer extending shared helpers over duplicating validation logic across suites.
 
 ## Configuration conventions
 
-Core env vars (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `TEST_SUITES`, `REQUEST_TIMEOUT`, `ALLOW_INSECURE_HTTP`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`) are documented in the README. Suite-specific model variables (vision, image, audio, video, reasoning, realtime, fine-tuning, ChatKit) are documented in [`docs/suites.md`](docs/suites.md#suite-specific-model-configuration) — keep both in sync when adding settings.
+Core env vars (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `TEST_SUITES`, `REQUEST_TIMEOUT`, `ALLOW_INSECURE_HTTP`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`, `REPORT_JSON`, `REPORT_CSV`) are documented in the README. Suite-specific model variables (vision, image, audio, video, reasoning, realtime, fine-tuning, ChatKit) are documented in [`docs/suites.md`](docs/suites.md#suite-specific-model-configuration) — keep both in sync when adding settings.
 
 | Env var | Purpose |
 |---------|---------|
@@ -102,6 +102,8 @@ Core env vars (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `TEST_SUITES
 | `TEST_SUITES` | Comma-separated names, or preset: `all`/`default`, `extended`, `full` |
 | `REQUEST_TIMEOUT` | Per-suite timeout (default `2m`) |
 | `ALLOW_INSECURE_HTTP` | Allow non-loopback `http://` |
+| `REPORT_JSON` | Optional path for a JSON report with per-suite results and recorded HTTP exchanges |
+| `REPORT_CSV` | Optional path for a CSV report (one row per suite) |
 
 Reuse existing model settings when the suite belongs to an established family (`OPENAI_MODEL` for chat, `OPENAI_RESPONSES_MODEL` for Responses, etc.). Add a dedicated env var and `validateModelsForSuites` entry only when the suite needs a genuinely different model category (e.g. vision, image generation, TTS). Presets `extended` and `full` are implemented in `config.ExtendedSuites` / `config.FullSuites`; the full suite-specific model variable list is documented in [`docs/suites.md`](docs/suites.md#suite-specific-model-configuration).
 

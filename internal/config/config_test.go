@@ -1098,3 +1098,49 @@ func TestLoadChatKitTestThreadIDOptional(t *testing.T) {
 		t.Fatalf("ChatKitTestThreadID = %q, want empty", cfg.ChatKitTestThreadID)
 	}
 }
+
+func TestLoadReportPathsFromEnvironment(t *testing.T) {
+	t.Setenv(EnvBaseURL, "https://example.com/v1")
+	t.Setenv(EnvAPIKey, "test-key")
+	t.Setenv(EnvReportJSON, " /tmp/report.json ")
+	t.Setenv(EnvReportCSV, "/tmp/report.csv")
+
+	cfg, err := Load([]string{})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.ReportJSON != "/tmp/report.json" {
+		t.Fatalf("ReportJSON = %q, want /tmp/report.json", cfg.ReportJSON)
+	}
+	if cfg.ReportCSV != "/tmp/report.csv" {
+		t.Fatalf("ReportCSV = %q, want /tmp/report.csv", cfg.ReportCSV)
+	}
+}
+
+func TestLoadReportPathFlagsOverrideEnvironment(t *testing.T) {
+	t.Setenv(EnvBaseURL, "https://example.com/v1")
+	t.Setenv(EnvAPIKey, "test-key")
+	t.Setenv(EnvReportJSON, "/tmp/env.json")
+	t.Setenv(EnvReportCSV, "/tmp/env.csv")
+
+	cfg, err := Load([]string{"--report-json", "flag.json", "--report-csv", "flag.csv"})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.ReportJSON != "flag.json" || cfg.ReportCSV != "flag.csv" {
+		t.Fatalf("report paths = %q, %q, want flag.json, flag.csv", cfg.ReportJSON, cfg.ReportCSV)
+	}
+}
+
+func TestLoadReportPathsDefaultToDisabled(t *testing.T) {
+	t.Setenv(EnvBaseURL, "https://example.com/v1")
+	t.Setenv(EnvAPIKey, "test-key")
+
+	cfg, err := Load([]string{})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.ReportJSON != "" || cfg.ReportCSV != "" {
+		t.Fatalf("report paths = %q, %q, want both empty", cfg.ReportJSON, cfg.ReportCSV)
+	}
+}
