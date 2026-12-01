@@ -72,6 +72,20 @@ func requiredResponseToolChoice() responses.ResponseNewParamsToolChoiceUnion {
 	}
 }
 
+func noResponseToolChoice() responses.ResponseNewParamsToolChoiceUnion {
+	return responses.ResponseNewParamsToolChoiceUnion{
+		OfToolChoiceMode: openai.Opt(responses.ToolChoiceOptionsNone),
+	}
+}
+
+func weatherFunctionResponseToolChoice() responses.ResponseNewParamsToolChoiceUnion {
+	return responses.ResponseNewParamsToolChoiceUnion{
+		OfFunctionTool: &responses.ToolChoiceFunctionParam{
+			Name: weatherToolName,
+		},
+	}
+}
+
 func validateWeatherToolArguments(suite string, arguments string) error {
 	if arguments == "" {
 		return fail(suite, "tool call missing arguments")

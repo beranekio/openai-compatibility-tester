@@ -58,6 +58,17 @@ Deprecated Assistants API suites (`assistants`, `assistants_threads`) are **opt-
 | `responses_file_search` | `client.Responses.New` (with `file_search` tool) | `POST /v1/responses` |
 | `responses_code_interpreter` | `client.Responses.New` (with `code_interpreter` tool) | `POST /v1/responses` |
 | `responses_multi_turn` | `client.Responses.New` (`previous_response_id`) | `POST /v1/responses` |
+| `responses_instructions` | `client.Responses.New` (`instructions`) | `POST /v1/responses` |
+| `responses_max_output_tokens` | `client.Responses.New` (`max_output_tokens`) | `POST /v1/responses` (expects `incomplete` with reason `max_output_tokens`) |
+| `responses_function_call_output` | `client.Responses.New` (`function_call` and `function_call_output` input items) | `POST /v1/responses` |
+| `responses_tool_choice_function` | `client.Responses.New` (`tool_choice` naming a function) | `POST /v1/responses` |
+| `responses_tool_choice_none` | `client.Responses.New` (`tool_choice` none) | `POST /v1/responses` |
+| `responses_parallel_tool_calls` | `client.Responses.New` (`parallel_tool_calls` false) | `POST /v1/responses` |
+| `responses_logprobs` | `client.Responses.New` (`top_logprobs`, `include` `message.output_text.logprobs`) | `POST /v1/responses` |
+| `responses_json_object` | `client.Responses.New` (`text.format` json_object) | `POST /v1/responses` |
+| `responses_metadata` | `client.Responses.New` (`metadata`) | `POST /v1/responses` |
+| `responses_custom_tool` | `client.Responses.New` (with a `custom` tool) | `POST /v1/responses` (needs a model that supports custom tools) |
+| `responses_conversation` | `client.Conversations.New`, `client.Responses.New` (`conversation`) | `POST /v1/conversations`, `POST /v1/responses` |
 | `moderations` | `client.Moderations.New` | `POST /v1/moderations` |
 | `moderations_image` | `client.Moderations.New` (with image input) | `POST /v1/moderations` |
 | `images_generations` | `client.Images.Generate` | `POST /v1/images/generations` |
@@ -149,7 +160,7 @@ docker run --rm \
 
 ### Tool calling and structured output
 
-Tool-calling suites (`chat_completions_tools`, `chat_completions_tools_stream`, `responses_tools`, `responses_tools_stream`) and structured JSON output (`chat_completions_json`, `responses_json`) are included in `extended` and `full`, but not in the default set.
+Tool-calling suites (`chat_completions_tools`, `chat_completions_tools_stream`, `responses_tools`, `responses_tools_stream`, `responses_tool_choice_function`, `responses_tool_choice_none`, `responses_parallel_tool_calls`, `responses_function_call_output`) and structured JSON output (`chat_completions_json`, `responses_json`, `responses_json_object`) are included in `extended` and `full`, but not in the default set. `responses_custom_tool` and `responses_conversation` are in `full` only.
 
 ```bash
 docker run --rm \

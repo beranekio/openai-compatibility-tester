@@ -37,6 +37,41 @@ func validateCompletedResponseHasOutput(suite string, resp *responses.Response) 
 	return nil
 }
 
+func validateResponseCompletedWithOutput(suite string, resp *responses.Response) error {
+	if string(resp.Status) == "completed" {
+		return validateCompletedResponseHasOutput(suite, resp)
+	}
+	if isContentFilterIncompleteResponse(resp) {
+		return nil
+	}
+	return fail(suite, fmt.Sprintf("response status is %q, want completed", resp.Status))
+}
+
+// validateResponseForcedFunctionCall checks a response to a request that forces the weather function tool.
+func validateResponseForcedFunctionCall(suite string, resp *responses.Response) error {
+	if err := validateResponseEnvelope(suite, resp); err != nil {
+		return err
+	}
+	if string(resp.Status) == "completed" {
+		if hasResponseFunctionCalls(resp) {
+			for _, call := range responseFunctionCalls(resp) {
+				if err := validateResponseFunctionToolCall(suite, call); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if responseOutputRefusal(resp) != "" {
+			return nil
+		}
+		return fail(suite, "response produced no function_call output or refusal")
+	}
+	if isContentFilterIncompleteResponse(resp) {
+		return nil
+	}
+	return fail(suite, fmt.Sprintf("response status is %q, want completed", resp.Status))
+}
+
 func validateResponseEnvelope(suite string, resp *responses.Response) error {
 	if resp == nil {
 		return fail(suite, "response is nil")
