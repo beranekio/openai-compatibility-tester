@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -22,9 +23,15 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		PromptCacheOptions *struct {
 			Prewarm *bool `json:"prewarm"`
 		} `json:"prompt_cache_options"`
-		Input json.RawMessage   `json:"input"`
-		Tools []json.RawMessage `json:"tools"`
-		Text  *struct {
+		Input           json.RawMessage   `json:"input"`
+		Tools           []json.RawMessage `json:"tools"`
+		ToolChoice      json.RawMessage   `json:"tool_choice"`
+		Instructions    *string           `json:"instructions"`
+		MaxOutputTokens *int64            `json:"max_output_tokens"`
+		Metadata        map[string]string `json:"metadata"`
+		Include         []string          `json:"include"`
+		Conversation    json.RawMessage   `json:"conversation"`
+		Text            *struct {
 			Format *struct {
 				Type   string `json:"type"`
 				Strict *bool  `json:"strict"`
@@ -33,7 +40,8 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal(body, &req)
 
-	if len(req.Tools) > 0 {
+	// tool_choice none and a replayed tool result both get a plain text answer.
+	if len(req.Tools) > 0 && !toolChoiceIsNone(req.ToolChoice) && !inputHasItemType(req.Input, "function_call_output") {
 		toolType := firstToolType(req.Tools)
 		if req.Stream {
 			writeResponsesToolCallStream(w)
@@ -48,6 +56,9 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 			return
 		case "code_interpreter":
 			writeResponsesHostedToolResponse(w, "code_interpreter_call")
+			return
+		case "custom":
+			writeResponsesCustomToolCallResponse(w, firstToolName(req.Tools))
 			return
 		}
 		writeResponsesToolCallResponse(w)
@@ -75,22 +86,42 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 			outputText = `{"answer":"pong"}`
 		}
 	}
+	if req.Text != nil && req.Text.Format != nil && req.Text.Format.Type == "json_object" {
+		outputText = `{"answer":"pong"}`
+	}
+
+	content := map[string]any{
+		"type": "output_text",
+		"text": outputText,
+	}
+	if slices.Contains(req.Include, "message.output_text.logprobs") {
+		tokenBytes := []byte(outputText)
+		byteValues := make([]int, len(tokenBytes))
+		for i, b := range tokenBytes {
+			byteValues[i] = int(b)
+		}
+		content["logprobs"] = []map[string]any{{
+			"token":   outputText,
+			"bytes":   byteValues,
+			"logprob": -0.01,
+			"top_logprobs": []map[string]any{{
+				"token":   outputText,
+				"bytes":   byteValues,
+				"logprob": -0.01,
+			}},
+		}}
+	}
 
 	output := []map[string]any{}
 	prewarm := req.PromptCacheOptions != nil && req.PromptCacheOptions.Prewarm != nil && *req.PromptCacheOptions.Prewarm
 	if !prewarm {
 		output = []map[string]any{
 			{
-				"id":     "msg-mock",
-				"type":   "message",
-				"role":   "assistant",
-				"status": "completed",
-				"content": []map[string]any{
-					{
-						"type": "output_text",
-						"text": outputText,
-					},
-				},
+				"id":      "msg-mock",
+				"type":    "message",
+				"role":    "assistant",
+				"status":  "completed",
+				"content": []map[string]any{content},
 			},
 		}
 	}
@@ -102,6 +133,30 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		"model":      "gpt-4o-mini",
 		"created_at": 1700000000,
 		"output":     output,
+	}
+	if req.Instructions != nil {
+		payload["instructions"] = *req.Instructions
+	}
+	if req.Metadata != nil {
+		payload["metadata"] = req.Metadata
+	}
+	if conversationID := conversationIDFromRequest(req.Conversation); conversationID != "" {
+		payload["conversation"] = map[string]any{"id": conversationID}
+	}
+	if req.MaxOutputTokens != nil {
+		payload["status"] = "incomplete"
+		payload["incomplete_details"] = map[string]any{"reason": "max_output_tokens"}
+		payload["usage"] = map[string]any{
+			"input_tokens":  10,
+			"output_tokens": *req.MaxOutputTokens,
+			"total_tokens":  10 + *req.MaxOutputTokens,
+			"input_tokens_details": map[string]any{
+				"cached_tokens": 0,
+			},
+			"output_tokens_details": map[string]any{
+				"reasoning_tokens": 0,
+			},
+		}
 	}
 
 	if req.Store != nil && *req.Store {
@@ -314,6 +369,74 @@ func firstToolType(tools []json.RawMessage) string {
 		}
 	}
 	return ""
+}
+
+func firstToolName(tools []json.RawMessage) string {
+	for _, raw := range tools {
+		var tool struct {
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(raw, &tool); err != nil {
+			continue
+		}
+		if tool.Name != "" {
+			return tool.Name
+		}
+	}
+	return ""
+}
+
+func toolChoiceIsNone(raw json.RawMessage) bool {
+	var mode string
+	return json.Unmarshal(raw, &mode) == nil && mode == "none"
+}
+
+func inputHasItemType(input json.RawMessage, itemType string) bool {
+	var items []struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(input, &items); err != nil {
+		return false
+	}
+	for _, item := range items {
+		if item.Type == itemType {
+			return true
+		}
+	}
+	return false
+}
+
+// conversationIDFromRequest accepts both forms of the conversation parameter: a string id or {"id": "..."}.
+func conversationIDFromRequest(raw json.RawMessage) string {
+	var id string
+	if json.Unmarshal(raw, &id) == nil {
+		return id
+	}
+	var object struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(raw, &object)
+	return object.ID
+}
+
+func writeResponsesCustomToolCallResponse(w http.ResponseWriter, name string) {
+	writeJSON(w, map[string]any{
+		"id":         "resp-mock-custom-tool",
+		"object":     "response",
+		"status":     "completed",
+		"model":      "gpt-4o-mini",
+		"created_at": 1700000000,
+		"output": []map[string]any{
+			{
+				"id":      "ctc-mock",
+				"type":    "custom_tool_call",
+				"status":  "completed",
+				"call_id": "call_mock_custom",
+				"name":    name,
+				"input":   "pong",
+			},
+		},
+	})
 }
 
 func writeResponsesHostedToolResponse(w http.ResponseWriter, callType string) {
