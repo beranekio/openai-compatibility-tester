@@ -37,6 +37,8 @@ const (
 	EnvTestSuites          = "TEST_SUITES"
 	EnvRequestTimeout      = "REQUEST_TIMEOUT"
 	EnvAllowInsecureHTTP   = "ALLOW_INSECURE_HTTP"
+	EnvReportJSON          = "REPORT_JSON"
+	EnvReportCSV           = "REPORT_CSV"
 
 	// DefaultCompletionModel is used when the completions suite is selected without
 	// an explicit completion model. Legacy /v1/completions expects instruct models.
@@ -231,6 +233,8 @@ type Config struct {
 	Suites              []string
 	RequestTimeout      time.Duration
 	AllowInsecureHTTP   bool
+	ReportJSON          string
+	ReportCSV           string
 	ListSuites          bool
 }
 
@@ -262,6 +266,8 @@ func Load(args []string) (*Config, error) {
 	allowInsecureHTTP := fs.Bool("allow-insecure-http", envBoolOrDefault(EnvAllowInsecureHTTP, false), "Allow plaintext HTTP to non-loopback hosts")
 	suiteList := fs.String("suites", envOrDefault(EnvTestSuites, "all"), "Comma-separated suite names, or preset: all, default, extended, full")
 	timeout := fs.Duration("timeout", 2*time.Minute, "Per-request timeout")
+	reportJSON := fs.String("report-json", envOrDefault(EnvReportJSON, ""), "Write a JSON report with per-suite results and recorded HTTP exchanges to this path (or set "+EnvReportJSON+")")
+	reportCSV := fs.String("report-csv", envOrDefault(EnvReportCSV, ""), "Write a CSV report (one row per suite: result, requests, responses) to this path (or set "+EnvReportCSV+")")
 	listSuites := fs.Bool("list-suites", false, "List available test suites and exit")
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(), "Usage of %s:\n", fs.Name())
@@ -298,6 +304,8 @@ func Load(args []string) (*Config, error) {
 		ChatKitTestThreadID: strings.TrimSpace(*chatKitTestThreadID),
 		RequestTimeout:      *timeout,
 		AllowInsecureHTTP:   *allowInsecureHTTP,
+		ReportJSON:          strings.TrimSpace(*reportJSON),
+		ReportCSV:           strings.TrimSpace(*reportCSV),
 		ListSuites:          *listSuites,
 	}
 

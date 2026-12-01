@@ -34,6 +34,8 @@ All settings can be passed as environment variables or CLI flags.
 | `ALLOW_INSECURE_HTTP` | `--allow-insecure-http` | no | `false` | Allow plaintext `http://` to non-loopback hosts (loopback HTTP is always permitted) |
 | `OPENAI_ORG_ID` | `--org-id` | no | — | OpenAI organization ID sent as `OpenAI-Organization` when set |
 | `OPENAI_PROJECT_ID` | `--project-id` | no | — | OpenAI project ID sent as `OpenAI-Project` when set |
+| `REPORT_JSON` | `--report-json` | no | — | Write a JSON report to this path (see [Reports](#reports)) |
+| `REPORT_CSV` | `--report-csv` | no | — | Write a CSV report to this path (see [Reports](#reports)) |
 
 Some suites require additional model variables (vision, image, audio, video, etc.). See the [suite-specific configuration](docs/suites.md#suite-specific-model-configuration) for the full list.
 
@@ -57,6 +59,26 @@ docker run --rm \
 ```
 
 For the complete suite catalog, presets, and per-suite examples, see **[docs/suites.md](docs/suites.md)**.
+
+## Reports
+
+By default the tester prints a text summary. Set `REPORT_JSON` and/or `REPORT_CSV` to also write a machine-readable report that includes every HTTP request a suite sent and the response it received:
+
+```bash
+mkdir -p out
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/out:/out" \
+  -e OPENAI_BASE_URL=https://your-endpoint.example/v1 \
+  -e OPENAI_API_KEY=your-api-key \
+  -e OPENAI_MODEL=your-chat-model \
+  -e REPORT_JSON=/out/report.json \
+  -e REPORT_CSV=/out/report.csv \
+  ghcr.io/beranekio/openai-compatibility-tester:latest
+```
+
+- **JSON** — run totals plus, per suite, `name`, `passed`, `error`, `elapsed_ms`, and an `exchanges` array with the request (`method`, `url`, `content_type`, `body`) and response (`status`, `content_type`, `body`). JSON bodies are embedded as JSON; other text (such as event streams) is a string; binary payloads become a `<N bytes of binary data>` placeholder.
+- **CSV** — one row per suite with the columns `suite`, `passed` (`PASS`/`FAIL`), `request`, `response`, `error`. Suites that issue several requests list them in order inside the cell. The file is UTF-8 with a byte order mark so spreadsheet apps detect the encoding, and cells longer than 32,000 characters are cut with a `[truncated]` marker (the JSON report keeps more).
+
+Each recorded body is capped at 1 MiB (`body_truncated` marks a cut). HTTP headers are never recorded, so the API key does not appear in a report, but request and response bodies are stored verbatim — treat reports from real endpoints accordingly. Reports are written after all suites finish and do not change the exit code unless writing fails (exit code `2`).
 
 ## Exit codes
 

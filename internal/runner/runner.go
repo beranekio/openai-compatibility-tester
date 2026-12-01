@@ -20,6 +20,9 @@ type Result struct {
 	Passed  bool
 	Error   error
 	Elapsed time.Duration
+
+	// Exchanges holds the HTTP exchanges the suite issued; populated only when a report is requested.
+	Exchanges []Exchange
 }
 
 // Runner executes selected compatibility suites against an endpoint.
@@ -27,6 +30,8 @@ type Runner struct {
 	Client openai.Client
 	Config *config.Config
 	Output io.Writer
+
+	recorder *recorder
 }
 
 // New creates a runner configured for the target endpoint.
@@ -46,12 +51,18 @@ func New(cfg *config.Config) *Runner {
 	} else {
 		opts = append(opts, option.WithHeaderDel("OpenAI-Project"))
 	}
+	var rec *recorder
+	if cfg.ReportJSON != "" || cfg.ReportCSV != "" {
+		rec = &recorder{}
+		opts = append(opts, option.WithMiddleware(rec.middleware))
+	}
 	client := openai.NewClient(opts...)
 
 	return &Runner{
-		Client: client,
-		Config: cfg,
-		Output: os.Stdout,
+		Client:   client,
+		Config:   cfg,
+		Output:   os.Stdout,
+		recorder: rec,
 	}
 }
 
@@ -79,6 +90,9 @@ func (r *Runner) Run(ctx context.Context) ([]Result, error) {
 			Passed:  err == nil,
 			Error:   err,
 			Elapsed: time.Since(start),
+		}
+		if r.recorder != nil {
+			result.Exchanges = r.recorder.drain()
 		}
 		results = append(results, result)
 
@@ -138,13 +152,21 @@ func FirstError(results []Result) error {
 
 // RunAll is a convenience helper for CLI usage.
 func RunAll(ctx context.Context, cfg *config.Config) (int, error) {
+	if err := prepareReportPaths(cfg); err != nil {
+		return 2, err
+	}
+
 	runner := New(cfg)
+	startedAt := time.Now()
 	results, err := runner.Run(ctx)
 	if err != nil {
 		return 2, err
 	}
 
 	fmt.Print(FormatSummary(results))
+	if err := writeReports(cfg, startedAt, results); err != nil {
+		return 2, err
+	}
 	code := ExitCode(results)
 	if code != 0 {
 		return code, FirstError(results)
